@@ -52,7 +52,7 @@
 <body>
 <div id="pair">
   <div style="font-size:22px;font-weight:700">Creo Pad</div>
-  <div class="muted">Enter the PIN shown on the Creo Pad page in Creo</div>
+  <div class="muted">Enter the PIN shown in the CreoPad window on the laptop (or the Creo Pad page in Creo)</div>
   <input id="pin" inputmode="numeric" maxlength="4" autocomplete="off">
   <button id="pairBtn" type="button">Pair</button>
   <div id="pairMsg" class="muted"></div>
@@ -91,6 +91,7 @@ async function api(path, data) {
 function showPair() { $("app").style.display = "none"; $("pair").style.display = "flex"; $("pin").focus(); }
 $("pairBtn").onclick = async () => {
   $("pairMsg").textContent = "";
+  if (BLE) return B.pair($("pin").value);
   try {
     const r = await fetch("/api/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: $("pin").value }) });
     const j = await r.json();
@@ -230,10 +231,30 @@ const B = {
       if (st.seq && S.lastSeq === undefined) S.lastSeq = st.seq;
     } catch (e) {}
   },
-  async press(id) {
-    const done = new Promise((res) => { this.pending[id] = { res, t: Date.now() }; setTimeout(() => res({ ok: true }), 2500); });
-    await this.ch.press.writeValueWithResponse(this.enc.encode(id));
+  token() { return localStorage.getItem("cpadBle") || ""; },
+  async send(id, text, wait) {
+    const done = new Promise((res) => { this.pending[id] = { res, t: Date.now() }; setTimeout(() => res({ ok: null, error: "no answer from the laptop" }), wait); });
+    await this.ch.press.writeValueWithResponse(this.enc.encode(text));
     return done;
+  },
+  async press(id) {
+    if (!this.token()) { showPair(); return { ok: false, error: "Enter the PIN first" }; }
+    const r = await this.send(id, this.token() + "|" + id, 4000);
+    if (r.error === "pair first") { localStorage.removeItem("cpadBle"); showPair(); }
+    if (r.ok === null) r.ok = false;
+    return r;
+  },
+  async pair(pin) {
+    if (!/^\d{4}$/.test(pin)) { $("pairMsg").textContent = "4 digits"; return; }
+    const tok = [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    $("pairMsg").textContent = "Checking...";
+    try {
+      const r = await this.send("pair", "pair:" + pin + ":" + tok, 5000);
+      if (!r.ok) { $("pairMsg").textContent = r.error || "Pairing failed"; return; }
+      localStorage.setItem("cpadBle", tok);
+      $("pair").style.display = "none"; $("pairMsg").textContent = "";
+      await start(S.cfg); this.refresh();
+    } catch (e) { $("pairMsg").textContent = String(e.message || e); }
   },
   async reconnect() {
     $("dot").className = "dot"; $("status").textContent = "reconnecting...";
@@ -251,6 +272,8 @@ $("bleBtn").onclick = async () => {
     $("bleMsg").textContent = "Connecting...";
     const cfg = await B.open();
     $("bleConnect").style.display = "none";
+    S.cfg = cfg;
+    if (!B.token()) { showPair(); return; }
     await start(cfg);
     B.refresh();
   } catch (e) { $("bleMsg").textContent = e.name === "NotFoundError" ? "No laptop picked. Is CreoPad.exe running and Bluetooth on?" : String(e.message || e); }
