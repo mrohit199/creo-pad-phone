@@ -59,7 +59,7 @@
 </div>
 <div id="bleConnect" style="display:none;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;padding:24px;text-align:center">
   <div style="font-size:22px;font-weight:700">Creo Pad</div>
-  <div class="muted">Bluetooth: start CreoPad.exe on the laptop, then connect.<br>The first button press asks you to pair once.<br><span style="opacity:.6">page v4</span></div>
+  <div class="muted">Bluetooth: start CreoPad.exe on the laptop, then connect.<br>The first button press asks you to pair once.<br><span style="opacity:.6">page v5</span></div>
   <button id="bleBtn" type="button" style="font-size:17px;padding:12px 34px;border-radius:12px;border:0;background:var(--part);color:#fff;font-weight:600">Connect to laptop</button>
   <div id="bleMsg" class="muted"></div>
 </div>
@@ -158,6 +158,7 @@ function onState(st) {
   dot.className = "dot" + (st.linked ? " ok" : st.creoFront ? " half" : "");
   let s = st.linked ? "linked" : "Creo page closed";
   if (st.creoFront === false) s = "Creo not in front";
+  if (st.host && st.host !== "this PC") s = st.host + " · " + s;   // presses go to the other PC you're using
   $("status").textContent = s;
   if (st.page && S.cfg.pages[st.page] && (S.auto || st.page !== S.lastAuto)) {
     S.auto = true; show(st.page);
