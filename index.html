@@ -237,7 +237,10 @@ const B = {
       const st = await this.readJson(this.ch.state);
       if (st.helper === false) { $("status").textContent = "CreoPad.exe not running"; $("dot").className = "dot"; return; }
       const w = st.last && this.pending[st.last.id];
-      if (w && st.last.at * 1000 >= w.t - 1000) { w.res(st.last); delete this.pending[st.last.id]; }
+      // a result that wasn't there when we sent (phone and laptop clocks differ, so no time compare)
+      const lj = JSON.stringify(st.last || null);
+      if (w && lj !== w.before) { w.res(st.last); delete this.pending[st.last.id]; }
+      this.lastJson = lj;
       if (S.cfg) onState(st);
       if (st.seq && S.lastSeq === undefined) S.lastSeq = st.seq;
     } catch (e) {
@@ -248,7 +251,7 @@ const B = {
   },
   token() { return localStorage.getItem("cpadBle") || ""; },
   async send(id, text, wait) {
-    const done = new Promise((res) => { this.pending[id] = { res, t: Date.now() }; setTimeout(() => res({ ok: null, error: "no answer from the laptop" }), wait); });
+    const done = new Promise((res) => { this.pending[id] = { res, before: this.lastJson }; setTimeout(() => res({ ok: null, error: "no answer from the laptop" }), wait); });
     await this.op(() => this.ch.press.writeValueWithResponse(this.enc.encode(text)));
     return done;
   },
