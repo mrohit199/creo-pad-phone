@@ -183,7 +183,19 @@ const B = {
     this.ch.press = await svc.getCharacteristic(UUID(4));
     await this.ch.state.startNotifications();
     this.ch.state.addEventListener("characteristicvaluechanged", () => this.refresh());
-    return this.readJson(this.ch.config);
+    return this.readConfig();
+  },
+  async readConfig() {  // Bluetooth values max out at 512 bytes: the laptop sends the button list in 480-byte chunks
+    const parts = [];
+    for (let i = 0; i < 200; i++) {
+      await this.ch.config.writeValueWithResponse(this.enc.encode(String(i)));
+      const v = await this.ch.config.readValue();
+      parts.push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+      if (v.byteLength < 480) break;
+    }
+    const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+    return JSON.parse(this.dec.decode(all));
   },
   async refresh() {
     try {
