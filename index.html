@@ -80,7 +80,7 @@
 </div>
 <div id="bleConnect" style="display:none;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;padding:24px;text-align:center">
   <div style="font-size:22px;font-weight:700">Creo Pad</div>
-  <div class="muted">Bluetooth: start CreoPad.exe on the laptop, then connect.<br>The first button press asks you to pair once.<br><span style="opacity:.6">page v6</span></div>
+  <div class="muted">Bluetooth: start CreoPad.exe on the laptop, then connect.<br>The first button press asks you to pair once.<br><span style="opacity:.6">page v7</span></div>
   <button id="bleBtn" type="button" style="font-size:17px;padding:12px 34px;border-radius:12px;border:0;background:var(--part);color:#fff;font-weight:600">Connect to laptop</button>
   <div id="bleMsg" class="muted"></div>
 </div>
@@ -425,6 +425,11 @@ $("bleBtn").onclick = async () => {
   } catch (e) { $("pair").style.display = "flex"; $("pairMsg").textContent = "Can't reach the laptop"; }
 })();
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.cfg && !BLE) connect(); });
+// keep the screen on while the pad is open (Screen Wake Lock; Chrome drops it when the page is hidden, so take it again)
+const wake = { lock: null, async on() { try { if (!document.hidden && navigator.wakeLock && !this.lock) { this.lock = await navigator.wakeLock.request("screen"); this.lock.addEventListener("release", () => (this.lock = null)); } } catch (e) {} } };
+document.addEventListener("visibilitychange", () => wake.on());
+document.addEventListener("click", () => wake.on(), { capture: true });
+wake.on();
 </script>
 </body>
 </html>
