@@ -59,7 +59,7 @@
 </div>
 <div id="bleConnect" style="display:none;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;padding:24px;text-align:center">
   <div style="font-size:22px;font-weight:700">Creo Pad</div>
-  <div class="muted">Bluetooth: start CreoPad.exe on the laptop, then connect.<br>The first button press asks you to pair once.</div>
+  <div class="muted">Bluetooth: start CreoPad.exe on the laptop, then connect.<br>The first button press asks you to pair once.<br><span style="opacity:.6">page v4</span></div>
   <button id="bleBtn" type="button" style="font-size:17px;padding:12px 34px;border-radius:12px;border:0;background:var(--part);color:#fff;font-weight:600">Connect to laptop</button>
   <div id="bleMsg" class="muted"></div>
 </div>
@@ -190,14 +190,20 @@ const B = {
   dev: null, ch: {}, dec: new TextDecoder(), enc: new TextEncoder(), pending: {},
   async readJson(c) { const v = await c.readValue(); return JSON.parse(this.dec.decode(v)); },
   async open() {
+    const say = (t) => { if ($("bleConnect").style.display !== "none") $("bleMsg").textContent = t; };
+    say("Connecting (1/4)...");
     const g = await this.dev.gatt.connect();
+    say("Finding Creo Pad service (2/4)...");
     const svc = await g.getPrimaryService(UUID(1));
     this.ch.state = await svc.getCharacteristic(UUID(2));
     this.ch.config = await svc.getCharacteristic(UUID(3));
     this.ch.press = await svc.getCharacteristic(UUID(4));
+    say("Loading buttons (3/4)...");
+    const cfg = await this.readConfig();
+    say("Subscribing to Creo mode (4/4)...");
     await this.ch.state.startNotifications();
     this.ch.state.addEventListener("characteristicvaluechanged", () => this.refresh());
-    return this.readConfig();
+    return cfg;
   },
   async readConfig() {  // Bluetooth values max out at 512 bytes: each read gives "k/n:" + the next chunk of the button list
     const got = {}; let n = 1;
