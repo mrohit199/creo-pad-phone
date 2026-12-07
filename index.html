@@ -272,6 +272,7 @@ const B = {
     } catch (e) { $("pairMsg").textContent = String(e.message || e); }
   },
   async reconnect() {
+    if (this.closing) return;
     $("dot").className = "dot"; $("status").textContent = "reconnecting...";
     for (let i = 0; i < 60; i++) {
       try { const cfg = await this.open(); S.cfg = cfg; this.refresh(); return; } catch (e) { await new Promise((r) => setTimeout(r, 2000)); }
@@ -279,6 +280,8 @@ const B = {
     $("status").textContent = "lost the laptop: reload the page";
   },
 };
+// let go of the laptop when the page closes or reloads, so the next connect starts clean
+addEventListener("pagehide", () => { try { if (B.dev && B.dev.gatt.connected) { B.closing = true; B.dev.gatt.disconnect(); } } catch (e) {} });
 $("bleBtn").onclick = async () => {
   $("bleMsg").textContent = "";
   try {
