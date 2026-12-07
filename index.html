@@ -199,15 +199,18 @@ const B = {
     this.ch.state.addEventListener("characteristicvaluechanged", () => this.refresh());
     return this.readConfig();
   },
-  async readConfig() {  // Bluetooth values max out at 512 bytes: the laptop sends the button list in 480-byte chunks
-    const parts = [];
-    for (let i = 0; i < 200; i++) {
-      await this.ch.config.writeValueWithResponse(this.enc.encode(String(i)));
+  async readConfig() {  // Bluetooth values max out at 512 bytes: each read gives "k/n:" + the next chunk of the button list
+    const got = {}; let n = 1;
+    for (let i = 0; i < 400 && Object.keys(got).length < n; i++) {
       const v = await this.ch.config.readValue();
-      parts.push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
-      if (v.byteLength < 480) break;
+      const u = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+      const c = u.indexOf(58), m = /^(\d+)\/(\d+)$/.exec(this.dec.decode(u.subarray(0, c)));
+      if (!m) throw new Error("bad config chunk");
+      n = +m[2]; got[+m[1]] = u.slice(c + 1);
+      $("bleMsg").textContent = "Loading buttons " + Object.keys(got).length + "/" + n;
     }
-    const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    const parts = [...Array(n).keys()].map((k) => got[k]);
+    const all = new Uint8Array(parts.reduce((t, p) => t + p.length, 0));
     let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
     return JSON.parse(this.dec.decode(all));
   },
