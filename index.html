@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#12161c">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<title>Creo Pad</title>
+<style>
+  :root { --bg:#12161c; --panel:#1b2129; --btn:#252d38; --btn2:#2e3846; --txt:#e9eef4; --mut:#8a96a5;
+          --part:#3b82f6; --assembly:#a855f7; --drawing:#f59e0b; --sketch:#10b981; --ok:#22c55e; --bad:#ef4444; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior:none; user-select:none; -webkit-user-select:none; }
+  #app { display:flex; flex-direction:column; height:100%; padding: env(safe-area-inset-top) 8px env(safe-area-inset-bottom); }
+  header { display:flex; align-items:center; gap:8px; padding:8px 2px 6px; }
+  #mode { font-weight:700; letter-spacing:1px; font-size:15px; padding:4px 10px; border-radius:14px; background:var(--btn2); }
+  #status { font-size:12px; color:var(--mut); flex:1; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--bad); flex:none; }
+  .dot.ok { background:var(--ok); } .dot.half { background:#eab308; }
+  nav { display:flex; gap:6px; padding-bottom:8px; }
+  nav button { flex:1; border:0; border-radius:8px; padding:8px 0; font-size:12px; font-weight:600; color:var(--mut); background:var(--panel); letter-spacing:.5px; }
+  nav button.on { color:#fff; }
+  #grid { flex:1; display:grid; grid-template-columns: repeat(var(--cols,3), 1fr); grid-auto-rows: minmax(64px, 1fr); gap:8px; overflow-y:auto; padding-bottom:8px; align-content:start; }
+  #common { display:grid; grid-template-columns: repeat(5, 1fr); gap:6px; padding:8px 0 10px; border-top:1px solid #2a323d; }
+  .b { border:0; border-radius:12px; background:var(--btn); color:var(--txt); font-size:14px; font-weight:600; padding:6px 4px; line-height:1.15; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-height:64px; transition: background .12s, transform .06s; position:relative; }
+  #common .b { min-height:48px; font-size:12px; background:var(--panel); border-radius:10px; }
+  .b small { font-size:10px; font-weight:500; color:var(--mut); margin-top:3px; }
+  .b:active { transform: scale(.96); background:var(--btn2); }
+  .b.ok { background: #14532d; } .b.bad { background:#7f1d1d; } .b.wait { background:#334155; }
+  #toast { position:fixed; left:12px; right:12px; bottom:84px; background:#7f1d1d; color:#fff; padding:10px 12px; border-radius:10px; font-size:13px; display:none; }
+  #pair { display:none; flex-direction:column; align-items:center; justify-content:center; height:100%; gap:16px; padding:24px; text-align:center; }
+  #pair input { font-size:34px; letter-spacing:12px; width:200px; text-align:center; padding:10px; border-radius:12px; border:1px solid #334; background:var(--panel); color:var(--txt); }
+  #pair button { font-size:17px; padding:12px 34px; border-radius:12px; border:0; background:var(--part); color:#fff; font-weight:600; }
+  .muted { color:var(--mut); font-size:13px; }
+</style>
+</head>
+<body>
+<div id="pair">
+  <div style="font-size:22px;font-weight:700">Creo Pad</div>
+  <div class="muted">Enter the PIN shown on the Creo Pad page in Creo</div>
+  <input id="pin" inputmode="numeric" maxlength="4" autocomplete="off">
+  <button id="pairBtn" type="button">Pair</button>
+  <div id="pairMsg" class="muted"></div>
+</div>
+<div id="bleConnect" style="display:none;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;padding:24px;text-align:center">
+  <div style="font-size:22px;font-weight:700">Creo Pad</div>
+  <div class="muted">Bluetooth: start CreoPad.exe on the laptop, then connect.<br>The first button press asks you to pair once.</div>
+  <button id="bleBtn" type="button" style="font-size:17px;padding:12px 34px;border-radius:12px;border:0;background:var(--part);color:#fff;font-weight:600">Connect to laptop</button>
+  <div id="bleMsg" class="muted"></div>
+</div>
+<div id="app" style="display:none">
+  <header><span id="dot" class="dot"></span><span id="mode">-</span><span id="status">connecting...</span></header>
+  <nav id="tabs"></nav>
+  <div id="grid"></div>
+  <div id="common"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const S = { cfg: null, page: null, auto: true, state: null, es: null };
+const COLORS = { part: "var(--part)", assembly: "var(--assembly)", drawing: "var(--drawing)", sketch: "var(--sketch)" };
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = "none"), 2600);
+}
+
+async function api(path, data) {
+  const opt = data === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) };
+  const r = await fetch(path, Object.assign({ credentials: "same-origin" }, opt));
+  if (r.status === 401) { showPair(); throw new Error("not paired"); }
+  return r.json();
+}
+
+function showPair() { $("app").style.display = "none"; $("pair").style.display = "flex"; $("pin").focus(); }
+$("pairBtn").onclick = async () => {
+  $("pairMsg").textContent = "";
+  try {
+    const r = await fetch("/api/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: $("pin").value }) });
+    const j = await r.json();
+    if (j.ok) { $("pair").style.display = "none"; start(); } else $("pairMsg").textContent = j.error || "Pairing failed";
+  } catch (e) { $("pairMsg").textContent = "Can't reach the laptop"; }
+};
+$("pin").addEventListener("keyup", (e) => { if (e.key === "Enter" || $("pin").value.length === 4) $("pairBtn").click(); });
+
+function button(b, small) {
+  const el = document.createElement("button");
+  el.className = "b"; el.type = "button"; el.dataset.id = b.id;
+  el.innerHTML = "";
+  el.appendChild(document.createTextNode(b.label));
+  if (b.hint && !small) { const s = document.createElement("small"); s.textContent = b.hint; el.appendChild(s); }
+  if (b.color) el.style.borderBottom = "3px solid " + b.color;
+  el.addEventListener("click", () => press(b.id, el));
+  return el;
+}
+
+async function press(id, el) {
+  if (navigator.vibrate) navigator.vibrate(12);
+  el.classList.remove("ok", "bad"); el.classList.add("wait");
+  try {
+    const r = BLE ? await B.press(id) : await api("/api/press", { id });
+    el.classList.remove("wait"); el.classList.add(r.ok ? "ok" : "bad");
+    if (!r.ok) { toast(r.error || "Didn't run"); if (navigator.vibrate) navigator.vibrate([30, 60, 30]); }
+  } catch (e) {
+    el.classList.remove("wait"); el.classList.add("bad"); toast("Can't reach the laptop");
+  }
+  setTimeout(() => el.classList.remove("ok", "bad"), 450);
+}
+
+function renderTabs() {
+  const nav = $("tabs"); nav.innerHTML = "";
+  for (const p of S.cfg.order) {
+    if (!S.cfg.pages[p]) continue;
+    const t = document.createElement("button");
+    t.type = "button"; t.textContent = (S.cfg.titles[p] || p).toUpperCase(); t.dataset.page = p;
+    t.onclick = () => { S.auto = false; show(p); };
+    nav.appendChild(t);
+  }
+}
+
+function show(page) {
+  if (!S.cfg.pages[page]) page = S.cfg.order.find((p) => S.cfg.pages[p]);
+  S.page = page;
+  const items = S.cfg.pages[page] || [];
+  const grid = $("grid"); grid.innerHTML = "";
+  grid.style.setProperty("--cols", items.length > 12 ? 3 : items.length > 6 ? 3 : 2);
+  items.forEach((b) => grid.appendChild(button(b)));
+  for (const t of $("tabs").children) {
+    const on = t.dataset.page === page;
+    t.classList.toggle("on", on);
+    t.style.background = on ? COLORS[page] || "var(--btn2)" : "";
+  }
+  $("mode").style.background = COLORS[page] || "var(--btn2)";
+  $("mode").textContent = (S.cfg.titles[page] || page).toUpperCase() + (S.auto ? "" : "  ✋");
+}
+
+function onState(st) {
+  S.state = st;
+  const dot = $("dot");
+  dot.className = "dot" + (st.linked ? " ok" : st.creoFront ? " half" : "");
+  let s = st.linked ? "linked" : "Creo page closed";
+  if (st.creoFront === false) s = "Creo not in front";
+  $("status").textContent = s;
+  if (st.page && S.cfg.pages[st.page] && (S.auto || st.page !== S.lastAuto)) {
+    S.auto = true; show(st.page);
+  }
+  S.lastAuto = st.page;
+}
+
+function connect() {
+  if (S.es) S.es.close();
+  S.es = new EventSource("/api/events");
+  S.es.onmessage = (e) => { try { onState(JSON.parse(e.data)); } catch (err) {} };
+  S.es.onerror = () => { $("dot").className = "dot"; $("status").textContent = "reconnecting..."; };
+}
+
+async function start(cfg) {
+  try {
+    S.cfg = cfg || await api("/api/config");
+  } catch (e) { return; }
+  $("app").style.display = "flex";
+  renderTabs();
+  const common = $("common"); common.innerHTML = "";
+  (S.cfg.pages.common || []).slice(0, 10).forEach((b) => common.appendChild(button(b, true)));
+  show(S.cfg.order[0]);
+  if (!BLE) connect();
+}
+
+// ---- Bluetooth transport (page opened from https, laptop runs CreoPadBle.exe) ----
+const BLE = location.protocol === "https:" || new URLSearchParams(location.search).has("ble");  // helper serves plain http; the Bluetooth page is served over https
+const UUID = (n) => "c0e0d000-7a1d-4c3e-9b1a-5f0c2e9a000" + n;
+const B = {
+  dev: null, ch: {}, dec: new TextDecoder(), enc: new TextEncoder(), pending: {},
+  async readJson(c) { const v = await c.readValue(); return JSON.parse(this.dec.decode(v)); },
+  async open() {
+    const g = await this.dev.gatt.connect();
+    const svc = await g.getPrimaryService(UUID(1));
+    this.ch.state = await svc.getCharacteristic(UUID(2));
+    this.ch.config = await svc.getCharacteristic(UUID(3));
+    this.ch.press = await svc.getCharacteristic(UUID(4));
+    await this.ch.state.startNotifications();
+    this.ch.state.addEventListener("characteristicvaluechanged", () => this.refresh());
+    return this.readJson(this.ch.config);
+  },
+  async refresh() {
+    try {
+      const st = await this.readJson(this.ch.state);
+      if (st.helper === false) { $("status").textContent = "CreoPad.exe not running"; $("dot").className = "dot"; return; }
+      const w = st.last && this.pending[st.last.id];
+      if (w && st.last.at * 1000 >= w.t - 1000) { w.res(st.last); delete this.pending[st.last.id]; }
+      if (S.cfg) onState(st);
+      if (st.seq && S.lastSeq === undefined) S.lastSeq = st.seq;
+    } catch (e) {}
+  },
+  async press(id) {
+    const done = new Promise((res) => { this.pending[id] = { res, t: Date.now() }; setTimeout(() => res({ ok: true }), 2500); });
+    await this.ch.press.writeValueWithResponse(this.enc.encode(id));
+    return done;
+  },
+  async reconnect() {
+    $("dot").className = "dot"; $("status").textContent = "reconnecting...";
+    for (let i = 0; i < 60; i++) {
+      try { const cfg = await this.open(); S.cfg = cfg; this.refresh(); return; } catch (e) { await new Promise((r) => setTimeout(r, 2000)); }
+    }
+    $("status").textContent = "lost the laptop: reload the page";
+  },
+};
+$("bleBtn").onclick = async () => {
+  $("bleMsg").textContent = "";
+  try {
+    B.dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [UUID(1)] }] });
+    B.dev.addEventListener("gattserverdisconnected", () => B.reconnect());
+    $("bleMsg").textContent = "Connecting...";
+    const cfg = await B.open();
+    $("bleConnect").style.display = "none";
+    await start(cfg);
+    B.refresh();
+  } catch (e) { $("bleMsg").textContent = e.name === "NotFoundError" ? "No laptop picked. Is CreoPad.exe running and Bluetooth on?" : String(e.message || e); }
+};
+
+(async () => {
+  if (BLE) {
+    if (!navigator.bluetooth) { $("bleConnect").style.display = "flex"; $("bleMsg").textContent = "This browser has no Bluetooth support. Use Chrome on Android."; $("bleBtn").disabled = true; return; }
+    $("bleConnect").style.display = "flex";
+    return;
+  }
+  try {
+    const h = await (await fetch("/api/hello")).json();
+    if (h.paired) start(); else showPair();
+  } catch (e) { $("pair").style.display = "flex"; $("pairMsg").textContent = "Can't reach the laptop"; }
+})();
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.cfg && !BLE) connect(); });
+</script>
+</body>
+</html>
