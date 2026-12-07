@@ -207,7 +207,7 @@ const B = {
   },
   async readConfig() {  // Bluetooth values max out at 512 bytes: each read gives "k/n:" + the next chunk of the button list
     const got = {}; let n = 1;
-    for (let i = 0; i < 400 && Object.keys(got).length < n; i++) {
+    for (let i = 0; i < 2000 && Object.keys(got).length < n; i++) {
       const v = await this.ch.config.readValue();
       const u = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
       const c = u.indexOf(58), m = /^(\d+)\/(\d+)$/.exec(this.dec.decode(u.subarray(0, c)));
