@@ -10,42 +10,63 @@
 <title>Creo Pad</title>
 <style>
   :root { --bg:#12161c; --panel:#1b2129; --btn:#252d38; --btn2:#2e3846; --txt:#e9eef4; --mut:#8a96a5;
-          --part:#3b82f6; --assembly:#a855f7; --drawing:#f59e0b; --sketch:#10b981; --ok:#22c55e; --bad:#ef4444; }
+          --part:#3b82f6; --assembly:#a855f7; --drawing:#f59e0b; --sketch:#10b981; --tool:#0ea5e9; --ok:#22c55e; --bad:#ef4444; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior:none; user-select:none; -webkit-user-select:none; }
+  /* Layout for the phone lying flat to the LEFT of the keyboard, used with the left hand:
+     the fixed spine (Done, Cancel, Undo, Save, views) sits on the edge nearest the keyboard (right in landscape,
+     bottom in portrait) and never moves. The context tiles change with what you pick and which tool is open. */
   #app { display:flex; flex-direction:column; height:100%; padding: env(safe-area-inset-top) 8px env(safe-area-inset-bottom); }
-  header { display:flex; align-items:center; gap:8px; padding:8px 2px 6px; }
-  #mode { font-weight:700; letter-spacing:1px; font-size:15px; padding:4px 10px; border-radius:14px; background:var(--btn2); }
-  #status { font-size:12px; color:var(--mut); flex:1; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header { display:flex; align-items:center; gap:8px; padding:8px 2px 6px; min-width:0; }
+  #mode { font-weight:700; letter-spacing:1px; font-size:14px; padding:4px 10px; border-radius:14px; background:var(--btn2); flex:none; }
+  #ctx { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  #status { font-size:12px; color:var(--mut); flex:1; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:40px; }
   .dot { width:9px; height:9px; border-radius:50%; background:var(--bad); flex:none; }
   .dot.ok { background:var(--ok); } .dot.half { background:#eab308; }
-  nav { display:flex; gap:6px; padding-bottom:8px; }
-  nav button { flex:1; border:0; border-radius:8px; padding:8px 0; font-size:12px; font-weight:600; color:var(--mut); background:var(--panel); letter-spacing:.5px; }
-  nav button.on { color:#fff; }
-  #grid { flex:1; display:grid; grid-template-columns: repeat(var(--cols,3), 1fr); grid-auto-rows: minmax(64px, 1fr); gap:8px; overflow-y:auto; padding-bottom:8px; align-content:start; }
-  #common { display:grid; grid-template-columns: repeat(5, 1fr); gap:6px; padding:8px 0 10px; border-top:1px solid #2a323d; }
-  .b { border:0; border-radius:12px; background:var(--btn); color:var(--txt); font-size:14px; font-weight:600; padding:6px 4px; line-height:1.15; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-height:64px; transition: background .12s, transform .06s; position:relative; }
-  #common .b { min-height:48px; font-size:12px; background:var(--panel); border-radius:10px; }
+  #main { flex:1; display:flex; flex-direction:column; gap:8px; min-height:0; overflow-y:auto; padding-bottom:8px; }
+  #grid { display:grid; grid-template-columns: repeat(var(--cols,2), 1fr); grid-auto-rows: minmax(60px, auto); gap:8px; transition: opacity .15s; }
+  #grid.switching { opacity:.35; }
+  #grid .b.big { min-height:84px; font-size:16px; }
+  #keys { display:none; grid-template-columns: repeat(4, 1fr); gap:6px; }
+  #keys.on { display:grid; }
+  #keys .k { min-height:48px; font-size:20px; background:var(--panel); }
+  #num { grid-column: span 4; font-size:24px; font-weight:700; text-align:right; padding:6px 12px; border-radius:10px; background:#0d1117; min-height:44px; letter-spacing:1px; }
+  #num:empty::before { content:"type a value"; color:var(--mut); font-size:14px; font-weight:500; }
+  #more { display:flex; flex-wrap:wrap; gap:6px; opacity:.55; }
+  #more .b { min-height:36px; font-size:11px; padding:4px 8px; flex:1 0 22%; background:var(--panel); border-radius:9px; }
+  #common { display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; padding:8px 0 10px; border-top:1px solid #2a323d; }
+  .b { border:0; border-radius:12px; background:var(--btn); color:var(--txt); font-size:14px; font-weight:600; padding:6px 4px; line-height:1.15; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-height:60px; transition: background .12s, transform .06s, opacity .15s; position:relative; }
+  #common .b { min-height:50px; font-size:13px; background:var(--panel); border-radius:10px; }
+  #common .b.done { background:#14532d; font-size:15px; } #common .b.cancel { background:#3b1c1c; }
+  #common .b.off { opacity:.25; }
   .b small { font-size:10px; font-weight:500; color:var(--mut); margin-top:3px; }
+  .b .val { font-size:13px; color:#7dd3fc; margin-top:3px; }
+  .b.value { border:1px solid #0e7490; }
   .b:active { transform: scale(.96); background:var(--btn2); }
-  .b.ok { background: #14532d; } .b.bad { background:#7f1d1d; } .b.wait { background:#334155; }
+  .b.ok { background: #14532d !important; } .b.bad { background:#7f1d1d !important; } .b.wait { background:#334155 !important; }
   #toast { position:fixed; left:12px; right:12px; bottom:84px; background:#7f1d1d; color:#fff; padding:10px 12px; border-radius:10px; font-size:13px; display:none; }
   #pair { display:none; flex-direction:column; align-items:center; justify-content:center; height:100%; gap:16px; padding:24px; text-align:center; }
   #pair input { font-size:34px; letter-spacing:12px; width:200px; text-align:center; padding:10px; border-radius:12px; border:1px solid #334; background:var(--panel); color:var(--txt); }
   #pair button { font-size:17px; padding:12px 34px; border-radius:12px; border:0; background:var(--part); color:#fff; font-weight:600; }
   .muted { color:var(--mut); font-size:13px; }
-  /* landscape: wide button grid, the common row becomes a column on the right */
+  /* landscape (flat on the desk): spine is a column on the right, nearest the keyboard */
   @media (orientation: landscape) {
-    #app { display:grid !important; grid-template-columns: 1fr 92px; grid-template-rows: auto auto 1fr; column-gap:8px;
-           grid-template-areas: "head head" "tabs tabs" "grid common";
+    #app { display:grid !important; grid-template-columns: 1fr 108px; grid-template-rows: auto 1fr; column-gap:8px;
+           grid-template-areas: "head head" "main common";
            padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left)); }
     #app[style*="none"] { display:none !important; }
-    header { grid-area:head; padding:4px 2px 4px; } nav { grid-area:tabs; padding-bottom:6px; } nav button { padding:6px 0; }
-    #grid { grid-area:grid; grid-template-columns: repeat(var(--lcols,6), 1fr); grid-auto-rows: minmax(52px, 1fr); gap:6px; min-height:0; }
-    #grid .b { min-height:52px; font-size:13px; }
+    header { grid-area:head; padding:4px 2px 4px; }
+    #main { grid-area:main; flex-direction:row; flex-wrap:wrap; align-content:flex-start; align-items:flex-start; }
+    #grid { flex: 1 1 60%; grid-template-columns: repeat(var(--lcols,4), 1fr); grid-auto-rows: minmax(54px, auto); gap:6px; }
+    #grid .b.big { min-height:70px; }
+    #grid:has(~ #keys.on) .b { min-height:84px; }
+    #keys.on { flex: 0 0 200px; grid-auto-rows: minmax(40px, 1fr); }
+    #keys .k { min-height:40px; }
+    #more { flex: 1 1 100%; }
     #common { grid-area:common; grid-template-columns: 1fr; grid-auto-rows: 1fr; border-top:0; border-left:1px solid #2a323d; padding:0 0 8px 8px; min-height:0; }
     #common .b { min-height:0; }
-    #toast { bottom:12px; right:110px; }
+    #common .b.done { grid-row: span 2; }
+    #toast { bottom:12px; right:126px; }
   }
 </style>
 </head>
@@ -59,22 +80,28 @@
 </div>
 <div id="bleConnect" style="display:none;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;padding:24px;text-align:center">
   <div style="font-size:22px;font-weight:700">Creo Pad</div>
-  <div class="muted">Bluetooth: start CreoPad.exe on the laptop, then connect.<br>The first button press asks you to pair once.<br><span style="opacity:.6">page v5</span></div>
+  <div class="muted">Bluetooth: start CreoPad.exe on the laptop, then connect.<br>The first button press asks you to pair once.<br><span style="opacity:.6">page v6</span></div>
   <button id="bleBtn" type="button" style="font-size:17px;padding:12px 34px;border-radius:12px;border:0;background:var(--part);color:#fff;font-weight:600">Connect to laptop</button>
   <div id="bleMsg" class="muted"></div>
 </div>
 <div id="app" style="display:none">
-  <header><span id="dot" class="dot"></span><span id="mode">-</span><span id="status">connecting...</span></header>
-  <nav id="tabs"></nav>
-  <div id="grid"></div>
+  <header><span id="dot" class="dot"></span><span id="mode">-</span><span id="ctx"></span><span id="status">connecting...</span></header>
+  <div id="main">
+    <div id="grid"></div>
+    <div id="keys"></div>
+    <div id="more"></div>
+  </div>
   <div id="common"></div>
 </div>
 <div id="toast"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const S = { cfg: null, page: null, auto: true, state: null, es: null };
+const S = { cfg: null, page: null, state: null, es: null, num: "", timer: null };
 const COLORS = { part: "var(--part)", assembly: "var(--assembly)", drawing: "var(--drawing)", sketch: "var(--sketch)" };
+const KIND = { surface: "Surface", edge: "Edge", plane: "Datum plane", axis: "Axis", point: "Point", feature: "Feature",
+  dim: "Dimension", component: "Component", cell: "Table cell", view: "Drawing view", annotation: "Dim / note" };
+const SEL_DELAY = 500;   // ms: a new pick changes the tiles after this, so clicking around doesn't flicker them
 
 function toast(msg) {
   const t = $("toast"); t.textContent = msg; t.style.display = "block";
@@ -100,23 +127,41 @@ $("pairBtn").onclick = async () => {
 };
 $("pin").addEventListener("keyup", (e) => { if (e.key === "Enter" || $("pin").value.length === 4) $("pairBtn").click(); });
 
-function button(b, small) {
-  const el = document.createElement("button");
-  el.className = "b"; el.type = "button"; el.dataset.id = b.id;
-  el.innerHTML = "";
-  el.appendChild(document.createTextNode(b.label));
-  if (b.hint && !small) { const s = document.createElement("small"); s.textContent = b.hint; el.appendChild(s); }
-  if (b.color) el.style.borderBottom = "3px solid " + b.color;
-  el.addEventListener("click", () => press(b.id, el));
+// config from the laptop: {b: {id: {l, h, c, r, v}}, pages: {page: [ids]}}; older helpers sent full objects per page
+function normalize(cfg) {
+  if (cfg.b) return cfg;
+  const b = {}, pages = {};
+  for (const [p, items] of Object.entries(cfg.pages || {})) {
+    pages[p] = items.map((x) => { b[x.id] = { l: x.label, h: x.hint, c: x.color }; return x.id; });
+  }
+  return Object.assign({}, cfg, { b, pages });
+}
+const btn = (id) => S.cfg.b[id] || { l: id };
+
+function button(id, cls) {
+  const b = btn(id), el = document.createElement("button");
+  el.className = "b" + (cls ? " " + cls : "") + (b.v ? " value" : ""); el.type = "button"; el.dataset.id = id;
+  el.appendChild(document.createTextNode(b.l));
+  if (b.v) { const s = document.createElement("span"); s.className = "val"; el.appendChild(s); }
+  else if (b.h && cls !== "small") { const s = document.createElement("small"); s.textContent = b.h; el.appendChild(s); }
+  if (b.c && !b.r) el.style.borderBottom = "3px solid " + b.c;
+  el.addEventListener("click", () => press(id, el));
   return el;
 }
 
 async function press(id, el) {
+  const b = btn(id);
   if (navigator.vibrate) navigator.vibrate(12);
+  let v;
+  if (b.v) {
+    v = S.num;
+    if (!/^-?(\d+\.?\d*|\.\d+)$/.test(v)) { toast("Type a value on the keypad first"); return; }
+  }
   el.classList.remove("ok", "bad"); el.classList.add("wait");
   try {
-    const r = BLE ? await B.press(id) : await api("/api/press", { id });
+    const r = BLE ? await B.press(id, v) : await api("/api/press", v === undefined ? { id } : { id, v });
     el.classList.remove("wait"); el.classList.add(r.ok ? "ok" : "bad");
+    if (r.ok && b.v) setNum("");
     if (!r.ok) { toast(r.error || "Didn't run"); if (navigator.vibrate) navigator.vibrate([30, 60, 30]); }
   } catch (e) {
     el.classList.remove("wait"); el.classList.add("bad"); toast("Can't reach the laptop");
@@ -124,32 +169,95 @@ async function press(id, el) {
   setTimeout(() => el.classList.remove("ok", "bad"), 450);
 }
 
-function renderTabs() {
-  const nav = $("tabs"); nav.innerHTML = "";
-  for (const p of S.cfg.order) {
-    if (!S.cfg.pages[p]) continue;
-    const t = document.createElement("button");
-    t.type = "button"; t.textContent = (S.cfg.titles[p] || p).toUpperCase(); t.dataset.page = p;
-    t.onclick = () => { S.auto = false; show(p); };
-    nav.appendChild(t);
+// ---- which screen: open tool > what you picked > part / assembly / drawing ----
+function pick(st) {
+  const P = S.cfg.pages, model = st.model || st.page;
+  if (st.page === "sketch" && P.sketch) return { page: "sketch", why: "tool" };
+  if (st.tool && P["tool:" + st.tool]) return { page: "tool:" + st.tool, why: "tool" };
+  const c = st.ctx;
+  if (c && c.t) {
+    for (const k of ["sel:" + model + ":" + c.t, "sel:any:" + c.t]) if (P[k]) return { page: k, why: "sel" };
   }
+  return { page: P[st.page] ? st.page : P[model] ? model : (S.cfg.order || []).find((p) => P[p]), why: "mode" };
+}
+
+function ctxText(st) {
+  if (st.tool) return st.page === "sketch" || S.cfg.pages["tool:" + st.tool] ? "" : st.tool + " open";
+  if (st.page === "sketch") return "";
+  const c = st.ctx;
+  return c && c.t ? (KIND[c.t] || c.t) + (c.f ? " · " + c.f : "") : "";
 }
 
 function show(page) {
-  if (!S.cfg.pages[page]) page = S.cfg.order.find((p) => S.cfg.pages[p]);
+  const P = S.cfg.pages;
+  if (!P[page]) return;
+  const changed = page !== S.page;
   S.page = page;
-  const items = S.cfg.pages[page] || [];
-  const grid = $("grid"); grid.innerHTML = "";
-  grid.style.setProperty("--cols", items.length > 12 ? 3 : items.length > 6 ? 3 : 2);
-  grid.style.setProperty("--lcols", items.length > 15 ? 6 : items.length > 8 ? 5 : 4);
-  items.forEach((b) => grid.appendChild(button(b)));
-  for (const t of $("tabs").children) {
-    const on = t.dataset.page === page;
-    t.classList.toggle("on", on);
-    t.style.background = on ? COLORS[page] || "var(--btn2)" : "";
+  const st = S.state || {}, model = st.model && P[st.model] ? st.model : (page.split(":")[1] || page);
+  const ids = P[page], roles = {};
+  ids.forEach((id) => { const r = btn(id).r; if (r) roles[r] = id; });
+  if (changed) {
+    const tiles = ids.filter((id) => !btn(id).r);
+    const grid = $("grid"); grid.innerHTML = "";
+    tiles.forEach((id, i) => grid.appendChild(button(id, i < 4 && page !== model ? "big" : "")));
+    grid.style.setProperty("--cols", page.startsWith("tool:") || page.startsWith("sel:") ? 2 : 3);
+    grid.style.setProperty("--lcols", tiles.length > 12 ? 5 : 4);
+    // the rest of this model's buttons: small and faded under a pick, gone while a tool is open
+    const more = $("more"); more.innerHTML = "";
+    if (page.startsWith("sel:")) (P[model] || []).filter((id) => !ids.includes(id)).forEach((id) => more.appendChild(button(id, "small")));
+    // number pad when the screen has value buttons (depth, radius, offset...)
+    const keys = $("keys");
+    keys.classList.toggle("on", tiles.some((id) => btn(id).v));
+    setNum("");
+    grid.classList.add("switching"); setTimeout(() => grid.classList.remove("switching"), 150);
   }
-  $("mode").style.background = COLORS[page] || "var(--btn2)";
-  $("mode").textContent = (S.cfg.titles[page] || page).toUpperCase() + (S.auto ? "" : "  ✋");
+  spine(roles);
+  const tool = page.startsWith("tool:") || page === "sketch";
+  $("mode").style.background = tool ? "var(--tool)" : COLORS[model] || "var(--btn2)";
+  const title = page === "sketch" ? "Sketch" : page.startsWith("tool:") ? page.slice(5) : (S.cfg.titles[model] || model);
+  $("mode").textContent = title.toUpperCase();
+}
+
+// fixed spine: Done and Cancel act on the open tool; the rest never change
+function spine(roles) {
+  const c = $("common");
+  if (!c.dataset.built) {
+    c.dataset.built = "1"; c.innerHTML = "";
+    for (const r of ["done", "cancel"]) {
+      const el = document.createElement("button");
+      el.type = "button"; el.className = "b " + r; el.dataset.role = r; el.textContent = r === "done" ? "Done" : "Cancel";
+      el.addEventListener("click", () => { if (el.dataset.id) press(el.dataset.id, el); });
+      c.appendChild(el);
+    }
+    (S.cfg.pages.common || []).slice(0, 8).forEach((id) => c.appendChild(button(id)));
+  }
+  for (const el of c.querySelectorAll("[data-role]")) {
+    const id = roles[el.dataset.role];
+    el.dataset.id = id || ""; el.classList.toggle("off", !id);
+    el.textContent = id ? btn(id).l : (el.dataset.role === "done" ? "Done" : "Cancel");
+  }
+}
+
+function setNum(v) {
+  S.num = v; $("num") && ($("num").textContent = v);
+  for (const s of document.querySelectorAll("#grid .val")) s.textContent = v ? "= " + v : "";
+}
+function buildKeys() {
+  const k = $("keys"); k.innerHTML = '<div id="num"></div>';
+  for (const t of ["7", "8", "9", "⌫", "4", "5", "6", "−", "1", "2", "3", "C", "0", ".", "00", ""]) {
+    const el = document.createElement("button"); el.type = "button"; el.className = "b k"; el.textContent = t;
+    if (!t) { el.style.visibility = "hidden"; k.appendChild(el); continue; }
+    el.addEventListener("click", () => {
+      if (navigator.vibrate) navigator.vibrate(6);
+      let v = S.num;
+      if (t === "⌫") v = v.slice(0, -1); else if (t === "C") v = "";
+      else if (t === "−") v = v.startsWith("-") ? v.slice(1) : "-" + v;
+      else if (t === "." && v.includes(".")) return;
+      else if (v.replace("-", "").length < 10) v += t;
+      setNum(v);
+    });
+    k.appendChild(el);
+  }
 }
 
 function onState(st) {
@@ -160,10 +268,15 @@ function onState(st) {
   if (st.creoFront === false) s = "Creo not in front";
   if (st.host && st.host !== "this PC") s = st.host + " · " + s;   // presses go to the other PC you're using
   $("status").textContent = s;
-  if (st.page && S.cfg.pages[st.page] && (S.auto || st.page !== S.lastAuto)) {
-    S.auto = true; show(st.page);
-  }
-  S.lastAuto = st.page;
+  $("ctx").textContent = ctxText(st);
+  const t = pick(st);
+  if (t.page === S.page) { clearTimeout(S.timer); S.wait = null; return; }
+  // a new pick waits a moment (you may still be clicking); tools and model changes switch at once
+  const fromPick = t.why === "sel" || (t.why === "mode" && !st.tool && S.page && S.page.startsWith("sel:"));
+  if (!fromPick) { clearTimeout(S.timer); S.wait = null; show(t.page); return; }
+  if (S.wait === t.page) return;          // same target already waiting: an unrelated update must not restart the delay
+  clearTimeout(S.timer); S.wait = t.page;
+  S.timer = setTimeout(() => { S.wait = null; show(pick(S.state).page); }, SEL_DELAY);
 }
 
 function connect() {
@@ -175,12 +288,11 @@ function connect() {
 
 async function start(cfg) {
   try {
-    S.cfg = cfg || await api("/api/config");
+    S.cfg = normalize(cfg || await api("/api/config"));
   } catch (e) { return; }
   $("app").style.display = "flex";
-  renderTabs();
-  const common = $("common"); common.innerHTML = "";
-  (S.cfg.pages.common || []).slice(0, 10).forEach((b) => common.appendChild(button(b, true)));
+  $("common").dataset.built = ""; S.page = null;
+  buildKeys();
   show(S.cfg.order[0]);
   if (!BLE) connect();
 }
@@ -256,9 +368,9 @@ const B = {
     await this.op(() => this.ch.press.writeValueWithResponse(this.enc.encode(text)), false);
     return done;
   },
-  async press(id) {
+  async press(id, v) {
     if (!this.token()) { showPair(); return { ok: false, error: "Enter the PIN first" }; }
-    const r = await this.send(id, this.token() + "|" + id, 4000);
+    const r = await this.send(id, this.token() + "|" + id + (v === undefined ? "" : "|" + v), 4000);
     if (r.error === "pair first") { localStorage.removeItem("cpadBle"); showPair(); }
     if (r.ok === null) r.ok = false;
     return r;
@@ -279,7 +391,7 @@ const B = {
     if (this.closing) return;
     $("dot").className = "dot"; $("status").textContent = "reconnecting...";
     for (let i = 0; i < 60; i++) {
-      try { const cfg = await this.open(); S.cfg = cfg; this.refresh(); return; } catch (e) { await new Promise((r) => setTimeout(r, 2000)); }
+      try { const cfg = await this.open(); S.cfg = normalize(cfg); this.refresh(); return; } catch (e) { await new Promise((r) => setTimeout(r, 2000)); }
     }
     $("status").textContent = "lost the laptop: reload the page";
   },
