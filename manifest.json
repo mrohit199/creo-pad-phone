@@ -1,3 +1,3 @@
 {"name": "Creo Pad", "short_name": "Creo Pad", "start_url": "./", "display": "standalone",
- "background_color": "#12161c", "theme_color": "#12161c", "orientation": "portrait",
+ "background_color": "#12161c", "theme_color": "#12161c", "orientation": "any",
  "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
