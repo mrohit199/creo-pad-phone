@@ -192,8 +192,8 @@ const B = {
   // Android runs one Bluetooth operation at a time; a second one at the same moment fails with
   // "GATT operation failed for unknown reason". So every read/write goes through this queue.
   q: Promise.resolve(),
-  op(fn) {
-    const run = async () => { try { return await fn(); } catch (e) { await new Promise((r) => setTimeout(r, 150)); return fn(); } };
+  op(fn, retry = true) {   // writes are never retried: a write that "failed" on the phone may still have reached the laptop
+    const run = async () => { try { return await fn(); } catch (e) { if (!retry) throw e; await new Promise((r) => setTimeout(r, 150)); return fn(); } };
     const p = this.q.then(run, run);
     this.q = p.catch(() => {});
     return p;
@@ -252,7 +252,7 @@ const B = {
   token() { return localStorage.getItem("cpadBle") || ""; },
   async send(id, text, wait) {
     const done = new Promise((res) => { this.pending[id] = { res, before: this.lastJson }; setTimeout(() => res({ ok: null, error: "no answer from the laptop" }), wait); });
-    await this.op(() => this.ch.press.writeValueWithResponse(this.enc.encode(text)));
+    await this.op(() => this.ch.press.writeValueWithResponse(this.enc.encode(text)), false);
     return done;
   },
   async press(id) {
