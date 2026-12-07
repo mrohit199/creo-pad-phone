@@ -189,7 +189,16 @@ const BLE = location.protocol === "https:" || new URLSearchParams(location.searc
 const UUID = (n) => "c0e0d000-7a1d-4c3e-9b1a-5f0c2e9a000" + n;
 const B = {
   dev: null, ch: {}, dec: new TextDecoder(), enc: new TextEncoder(), pending: {},
-  async readJson(c) { const v = await c.readValue(); return JSON.parse(this.dec.decode(v)); },
+  // Android runs one Bluetooth operation at a time; a second one at the same moment fails with
+  // "GATT operation failed for unknown reason". So every read/write goes through this queue.
+  q: Promise.resolve(),
+  op(fn) {
+    const run = async () => { try { return await fn(); } catch (e) { await new Promise((r) => setTimeout(r, 150)); return fn(); } };
+    const p = this.q.then(run, run);
+    this.q = p.catch(() => {});
+    return p;
+  },
+  async readJson(c) { const v = await this.op(() => c.readValue()); return JSON.parse(this.dec.decode(v)); },
   async open() {
     const say = (t) => { if ($("bleConnect").style.display !== "none") $("bleMsg").textContent = t; };
     say("Connecting (1/4)...");
@@ -202,14 +211,14 @@ const B = {
     say("Loading buttons (3/4)...");
     const cfg = await this.readConfig();
     say("Subscribing to Creo mode (4/4)...");
-    await this.ch.state.startNotifications();
+    await this.op(() => this.ch.state.startNotifications());
     this.ch.state.addEventListener("characteristicvaluechanged", () => this.refresh());
     return cfg;
   },
   async readConfig() {  // Bluetooth values max out at 512 bytes: each read gives "k/n:" + the next chunk of the button list
     const got = {}; let n = 1;
     for (let i = 0; i < 2000 && Object.keys(got).length < n; i++) {
-      const v = await this.ch.config.readValue();
+      const v = await this.op(() => this.ch.config.readValue());
       const u = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
       const c = u.indexOf(58), m = /^(\d+)\/(\d+)$/.exec(this.dec.decode(u.subarray(0, c)));
       if (!m) throw new Error("bad config chunk");
@@ -222,6 +231,8 @@ const B = {
     return JSON.parse(this.dec.decode(all));
   },
   async refresh() {
+    if (this.refreshing) { this.again = true; return; }
+    this.refreshing = true;
     try {
       const st = await this.readJson(this.ch.state);
       if (st.helper === false) { $("status").textContent = "CreoPad.exe not running"; $("dot").className = "dot"; return; }
@@ -229,12 +240,16 @@ const B = {
       if (w && st.last.at * 1000 >= w.t - 1000) { w.res(st.last); delete this.pending[st.last.id]; }
       if (S.cfg) onState(st);
       if (st.seq && S.lastSeq === undefined) S.lastSeq = st.seq;
-    } catch (e) {}
+    } catch (e) {
+    } finally {
+      this.refreshing = false;
+      if (this.again) { this.again = false; this.refresh(); }
+    }
   },
   token() { return localStorage.getItem("cpadBle") || ""; },
   async send(id, text, wait) {
     const done = new Promise((res) => { this.pending[id] = { res, t: Date.now() }; setTimeout(() => res({ ok: null, error: "no answer from the laptop" }), wait); });
-    await this.ch.press.writeValueWithResponse(this.enc.encode(text));
+    await this.op(() => this.ch.press.writeValueWithResponse(this.enc.encode(text)));
     return done;
   },
   async press(id) {
